@@ -1,4 +1,4 @@
-﻿# apresentacoes
+# apresentacoes
 
 Uma skill para agentes de IA (Claude Code, Codex e outros que leem `SKILL.md`) que cria **apresentações em HTML** para qualquer assunto: curso, aula, palestra, TCC, pitch, proposta, relatório e treinamento. As ilustrações são **cenas 3D animadas em Three.js**, feitas em código.
 
