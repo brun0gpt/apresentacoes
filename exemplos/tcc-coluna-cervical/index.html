@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCC · Coluna cervical</title>
+<!--
+  DECK AUTOCONTIDO (um arquivo, sem servidor, sem build, sem imagem externa).
+  Canvas fixo 1600x900 escalado para a janela. Navegação: setas, espaço, PageUp/PageDown,
+  Home/End, clique nos botões, deslize no celular. F = tela cheia. N = notas do apresentador.
+  O = visão geral. Atalho #N na URL abre o slide N. ?still mostra todos os passos (para conferir/imprimir).
+  Para trocar a identidade visual: mude só o bloco :root (tokens) e, se quiser, o data-tema do <body>.
+  Veja references/design.md e references/motor-deck.md na skill.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=IBM+Plex+Sans:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============ TOKENS (troque aqui a identidade) ============ */
+:root{
+  --bg:#0a0a0e;            /* fundo do slide */
+  --bg2:#14141b;           /* painéis e cartões */
+  --ink:#f4f1ea;           /* texto principal */
+  --mute:#9a97a3;          /* texto de apoio */
+  --acc:#ff5c33;           /* destaque 1 */
+  --acc2:#ffb054;          /* destaque 2 */
+  --ok:#27c3a0;            /* confirmação / sucesso */
+  --line:rgba(255,255,255,.12);
+  --f-tit:'Bricolage Grotesque','Segoe UI',system-ui,sans-serif;
+  --f-txt:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --f-mono:'IBM Plex Mono',Consolas,monospace;
+  --cam:0px;               /* largura reservada p/ webcam à direita (aula ao vivo): ex. 480px */
+}
+/* Presets de paleta: troque data-tema no <body> (escuro | papel | claro | tinta) */
+body[data-tema="papel"]{--bg:#f4ebd9;--bg2:#fffdf7;--ink:#1b1a17;--mute:#6b665a;--acc:#ff5b2e;--acc2:#ffc736;--ok:#1f9d82;--line:rgba(0,0,0,.14)}
+body[data-tema="claro"]{--glow:0;--f-tit:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;--bg:#fafafa;--bg2:#ffffff;--ink:#14161a;--mute:#5e6470;--acc:#2f5bff;--acc2:#00b3a4;--ok:#0f9d58;--line:rgba(0,0,0,.12)}
+body[data-tema="tinta"]{--bg:#0d1b2a;--bg2:#13273b;--ink:#eef3f8;--mute:#8da2b8;--acc:#4cc9f0;--acc2:#f7b538;--ok:#52d681;--line:rgba(255,255,255,.14)}
+
+/* ============ MOTOR (não mexa sem motivo) ============ */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:var(--f-txt)}
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#canvas{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:0 0;background:var(--bg);overflow:hidden}
+.slide{position:absolute;inset:0;padding:90px 110px 110px;padding-right:calc(110px + var(--cam));opacity:0;visibility:hidden;transition:opacity .35s ease;display:flex;flex-direction:column;justify-content:center;gap:34px}
+.slide.on{opacity:1;visibility:visible}
+.slide::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--glow,1);background:
+  radial-gradient(900px 500px at 85% -10%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 70%),
+  radial-gradient(700px 420px at -10% 110%,color-mix(in srgb,var(--acc2) 10%,transparent),transparent 70%)}
+.slide>*{position:relative}
+aside.notes{display:none}
+.step{opacity:0;transform:translateY(16px);transition:opacity .45s ease,transform .45s ease}
+.step.is-shown,.still .step{opacity:1;transform:none}
+#bar{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex;gap:3px;padding:0 0;z-index:5}
+#bar i{flex:1;background:var(--line)}
+#bar i.done{background:var(--acc)}
+#hud{position:absolute;right:28px;bottom:22px;z-index:6;font:500 15px var(--f-mono);color:var(--mute);display:flex;gap:14px;align-items:center}
+#hud button{background:none;border:1px solid var(--line);color:var(--mute);border-radius:8px;width:34px;height:30px;cursor:pointer;font:inherit}
+#hud button:hover{color:var(--ink);border-color:var(--ink)}
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:#111;color:#eee;font:400 18px/1.5 var(--f-txt);padding:18px 28px;border-top:2px solid var(--acc);display:none;z-index:20;white-space:pre-wrap}
+body.show-notes #notes{display:block}
+#grid{position:fixed;inset:0;background:#000d;display:none;z-index:30;overflow:auto;padding:30px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+body.show-grid #grid{display:grid}
+#grid button{aspect-ratio:16/9;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;font:600 14px var(--f-txt);text-align:left;cursor:pointer}
+#grid button:hover{border-color:var(--acc)}
+
+/* ============ COMPONENTES (use estes; veja references/motor-deck.md) ============ */
+.eyebrow{font:500 20px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+h1{font:800 104px/1.02 var(--f-tit);letter-spacing:-.02em}
+h2{font:800 68px/1.06 var(--f-tit);letter-spacing:-.015em}
+h3{font:700 36px/1.15 var(--f-tit)}
+p,li{font-size:34px;line-height:1.38}
+.lead{font-size:40px;line-height:1.35;color:var(--ink);max-width:1100px}
+.mute{color:var(--mute)}
+.acc{color:var(--acc)} .acc2{color:var(--acc2)} .ok{color:var(--ok)}
+.mono{font-family:var(--f-mono)}
+.row{display:flex;gap:40px;align-items:stretch}
+.col{flex:1;display:flex;flex-direction:column;gap:22px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:22px;padding:34px 38px;flex:1}
+.card h3{margin-bottom:12px}
+.card p{font-size:30px;color:var(--mute)}
+.num{font:800 150px/1 var(--f-tit);color:var(--acc);letter-spacing:-.03em}
+.num small{letter-spacing:0;font-size:50px;color:var(--ink);margin-left:10px;font-weight:700}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:8px 22px;font:500 22px var(--f-mono);color:var(--mute)}
+.passos{list-style:none;counter-reset:p;display:flex;flex-direction:column;gap:20px}
+.passos li{counter-increment:p;display:flex;gap:26px;align-items:baseline}
+.passos li::before{content:counter(p);flex:none;width:58px;height:58px;border-radius:50%;background:var(--acc);color:var(--bg);font:800 30px/58px var(--f-tit);text-align:center}
+.cita{font:700 62px/1.15 var(--f-tit);max-width:1200px}
+.cita::before{content:"“";color:var(--acc);margin-right:6px}
+.fonte{font:400 22px var(--f-mono);color:var(--mute)}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+body.cam .vs,body.cam .row{flex-direction:column;grid-template-columns:1fr}
+.vs .card:first-child{/* 1º = lado apagado (antes/não serve); 2º = lado destacado. Ponha o que você defende SEMPRE no 2º */border-color:color-mix(in srgb,var(--mute) 50%,transparent)}
+.vs .card:last-child{border-color:var(--acc)}
+.code{background:#05050a;color:#e9e6f0;border:1px solid var(--line);border-radius:18px;padding:28px 34px;font:400 28px/1.5 var(--f-mono);white-space:pre-wrap}
+.linha{display:flex;gap:0;align-items:flex-start;position:relative}
+.linha .ponto{flex:1;padding-top:44px;position:relative}
+.linha .ponto::before{content:"";position:absolute;top:10px;left:0;width:20px;height:20px;border-radius:50%;background:var(--acc)}
+.linha::before{content:"";position:absolute;top:19px;left:0;right:0;height:2px;background:var(--line)}
+.capa{justify-content:flex-end;padding-bottom:140px}
+.fim{align-items:flex-start}
+.divisor{justify-content:center}
+.divisor .num{font-size:260px}
+@media print{ html,body{overflow:visible} }
+
+.linhas{display:flex;flex-direction:column}
+.lin{display:flex;gap:40px;align-items:baseline;padding:20px 0;border-bottom:1.5px solid var(--line)}
+.lin:last-child{border-bottom:0}
+.lin h3{flex:none;width:300px;font-size:32px}
+.lin p{font-size:34px;color:var(--ink);line-height:1.3}
+.slide.capa .lin h3{width:260px;color:var(--mute);font-size:28px;font-weight:600}
+.slide.capa .lin p{font-size:30px}
+.tres{position:relative;cursor:grab}
+.tres canvas{width:100%;height:100%;display:block}
+.tres.hero{position:absolute;right:20px;top:0;width:700px;height:900px}
+.lbl3d{position:absolute;transform:translate(-50%,-50%);font:600 24px var(--f-mono);color:var(--ink);background:color-mix(in srgb,var(--bg) 82%,transparent);padding:2px 10px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.lbl3d.acc{color:var(--acc)} .lbl3d.warn{color:#e2622c} .lbl3d.mute{color:var(--mute)} .lbl3d.tag{color:var(--acc);font-style:italic}
+.medidor{margin-top:28px;display:flex;flex-direction:column;gap:10px}
+.medidor .mono{font-size:24px;color:var(--mute)}
+#medidor{height:16px;border-radius:99px;background:var(--line);overflow:hidden}
+#medidor i{display:block;height:100%;width:10%;border-radius:99px;background:var(--ok)}
+.slide.capa .lin{padding:12px 0}
+.slide.capa{gap:22px;padding-bottom:90px}
+</style>
+</head>
+<body data-tema="claro"> <!-- escuro é o padrão do :root; outros: papel | claro | tinta -->
+<div id="stage"><div id="canvas">
+
+<section class="slide capa" data-nome="Capa">
+  <div class="tres hero" data-cena="hero"></div>
+  <div class="eyebrow step">Trabalho de Conclusão de Curso · Fisioterapia</div>
+  <h1 class="step" style="font-size:80px;max-width:860px">Coluna cervical: como ela sustenta a cabeça e onde ela falha</h1>
+  
+  <div class="linhas" style="gap:0;max-width:860px"><div class="lin step"><h3>Aluno(a)</h3><p>{{PREENCHER: nome}}</p></div><div class="lin step"><h3>Orientador(a)</h3><p>{{PREENCHER: nome}}</p></div><div class="lin step"><h3>Instituição</h3><p>{{PREENCHER: instituição · data}}</p></div></div>
+<aside class="notes">Bom dia à banca. Vou apresentar em quinze minutos o que estudei sobre a coluna cervical: como ela é feita, por que a postura a sobrecarrega e o que a fisioterapia propõe. Agradeço ao orientador e começo pela pergunta que guiou o trabalho.</aside>
+</section>
+
+<section class="slide" data-nome="Pergunta central">
+  <div class="eyebrow">A pergunta do trabalho</div>
+  <h2 class="step" style="max-width:1150px">Como uma estrutura de sete ossos sustenta a cabeça o dia inteiro e por que tanta gente sente dor nela?</h2>
+  <div class="linhas" style="gap:0"><div class="lin step"><p>Primeiro, a estrutura.</p></div><div class="lin step"><p>Depois, a postura.</p></div><div class="lin step"><p>Por fim, o que a fisioterapia propõe.</p></div></div>
+<aside class="notes">Esta é a pergunta que organiza tudo. Primeiro a estrutura, depois a postura, depois a intervenção. Reforço que a conclusão responde exatamente a esta pergunta.</aside>
+</section>
+
+<section class="slide" data-nome="Sete vértebras">
+  <div class="row" style="align-items:center">
+    <div class="col" style="flex:1">
+      <div class="eyebrow">Anatomia</div>
+      <div class="num step">7<small>vértebras</small></div>
+      <div class="linhas">
+        <div class="lin step"><p>De C1 a C7, entre o crânio e o tórax.</p></div>
+        <div class="lin step"><p>As mais leves e as mais móveis da coluna.</p></div>
+        <div class="lin step"><p>Juntas, desenham uma curva: a lordose.</p></div>
+      </div>
+    </div>
+    <div class="tres" data-cena="coluna" style="width:700px;height:760px;flex:none"></div>
+  </div>
+<aside class="notes">A coluna cervical tem sete vértebras, de C1 a C7. No modelo, em azul, as duas primeiras, que são diferentes das demais. Os discos, em verde, ficam entre elas. Repare na linha tracejada: a curva aponta para a frente, e é essa lordose que ajuda a distribuir a carga da cabeça. Dá para girar o modelo arrastando.</aside>
+</section>
+
+<section class="slide" data-nome="Atlas e áxis">
+  <div class="eyebrow">As duas primeiras são especiais</div>
+  <h2>A rotação da cabeça nasce entre C1 e C2</h2>
+  <div class="row" style="align-items:center">
+    <div class="linhas" style="flex:1">
+      <div class="lin step"><h3>Atlas · C1</h3><p>Um anel, sem corpo vertebral.</p></div>
+      <div class="lin step"><h3 class="acc">Dente · C2</h3><p>O pino em torno do qual o atlas gira.</p></div>
+      <div class="lin step"><h3 style="color:#ff7a45">Ligamento</h3><p>Segura o dente no lugar.</p></div>
+    </div>
+    <div class="tres" data-cena="atlas" style="width:680px;height:540px;flex:none"></div>
+  </div>
+  <div class="fonte step">Boa parte da rotação cervical ocorre nessa articulação · {{PREENCHER: autor, ano}}</div>
+<aside class="notes">O atlas, C1, é um anel sem corpo vertebral. O áxis, C2, tem o dente, em azul, que funciona como pino: o atlas gira em volta dele, como no modelo. O ligamento transverso, em laranja, prende o dente contra o arco anterior. Quando você diz não com a cabeça, o movimento acontece principalmente aqui.</aside>
+</section>
+
+<section class="slide" data-nome="Discos e nervos">
+  <div class="eyebrow">Três estruturas que sofrem</div>
+  <h2>O que fica entre uma vértebra e outra</h2>
+  <div class="linhas">
+    <div class="lin step"><h3>Discos</h3><p>Amortecem e permitem o movimento entre as vértebras.</p></div>
+    <div class="lin step"><h3>Nervos</h3><p>Saem pelos forames e vão ao pescoço, ombro e braço.</p></div>
+    <div class="lin step"><h3>Músculos</h3><p>Seguram a cabeça e trabalham mais quando ela sai do eixo.</p></div>
+  </div>
+<aside class="notes">Três estruturas explicam a maior parte dos sintomas. Discos amortecem, os nervos saem entre as vértebras e levam a sensibilidade e a força ao pescoço e ao braço, e os músculos seguram a cabeça. Quando uma delas é sobrecarregada, o quadro doloroso aparece.</aside>
+</section>
+
+<section class="slide" data-nome="Postura">
+  <div class="eyebrow">Postura</div>
+  <h2>Cabeça à frente exige mais do pescoço</h2>
+  <div class="row" style="align-items:center">
+    <div class="col" style="flex:1">
+      <div class="linhas">
+        <div class="lin step"><h3 class="ok">Alinhada</h3><p>Orelha sobre o ombro.</p></div>
+        <div class="lin step"><h3 class="acc2" style="color:#ff5c33">Anteriorizada</h3><p>Cabeça à frente da linha do ombro.</p></div>
+        <div class="lin step"><h3>O que muda</h3><p>A musculatura de trás trabalha mais.</p></div>
+      </div>
+      <div class="medidor step"><div class="mono">esforço da musculatura posterior · <b id="estado">Alinhada</b></div><div id="medidor"><i></i></div><div class="fonte">ilustrativo, sem valor medido · carga e ângulos: {{PREENCHER: autor, ano}}</div></div>
+    </div>
+    <div class="tres" data-cena="postura" style="width:600px;height:600px;flex:none"></div>
+  </div>
+
+<aside class="notes">A linha tracejada é o prumo, passando pelo ombro. Na posição alinhada, a orelha fica sobre ele. Quando a cabeça avança, como ao olhar o celular, a parte baixa do pescoço flexiona, a parte alta estende para manter o olhar, e a musculatura posterior, que muda de cor no modelo, precisa trabalhar mais. Não apresento números de carga porque preciso citar a fonte exata.</aside>
+</section>
+
+<section class="slide" data-nome="Objetivos">
+  <div class="eyebrow">Objetivos</div>
+  <h2>O que este trabalho quis responder</h2>
+  <ol class="passos">
+    <li class="step"><span><b>Geral:</b> {{PREENCHER: objetivo geral}}</span></li>
+    <li class="step">{{PREENCHER: objetivo específico 1}}</li>
+    <li class="step">{{PREENCHER: objetivo específico 2}}</li>
+  </ol>
+<aside class="notes">Aqui entram os objetivos exatamente como estão no trabalho escrito. O geral responde à pergunta do início e os específicos são as etapas para chegar nele. Preencher com o texto do TCC.</aside>
+</section>
+
+<section class="slide" data-nome="Método">
+  <div class="eyebrow">Método</div>
+  <h2>Como o estudo foi feito</h2>
+  <div class="linhas">
+    <div class="lin step"><h3>Tipo</h3><p>{{PREENCHER: revisão ou estudo de campo}}</p></div>
+    <div class="lin step"><h3>Amostra ou fontes</h3><p>{{PREENCHER: n ou bases}}</p></div>
+    <div class="lin step"><h3>Análise</h3><p>{{PREENCHER: instrumento}}</p></div>
+  </div>
+  <div class="fonte step">Comitê de ética, se aplicável: {{PREENCHER: parecer}}</div>
+<aside class="notes">Descrever o tipo de estudo, de onde vieram os dados e como foram analisados. Se houve participantes, o número de parecer do comitê de ética precisa aparecer. Preencher com os dados reais do trabalho.</aside>
+</section>
+
+<section class="slide" data-nome="Resultado">
+  <div class="eyebrow">Resultado principal</div>
+  <div class="num step">{{N}}<small>{{unidade}}</small></div>
+  <p class="lead step">{{PREENCHER: o achado principal em uma frase}}</p>
+  <div class="fonte step">{{PREENCHER: tabela ou figura, p, fonte}}</div>
+<aside class="notes">Este é o slide do achado principal: um número, uma frase e a fonte. Não coloquei nenhum resultado porque ainda não recebi os dados do trabalho. Ao preencher, o título passa a afirmar o achado.</aside>
+</section>
+
+<section class="slide" data-nome="Discussão">
+  <div class="eyebrow">Discussão</div>
+  <h2>O que isso significa diante da literatura</h2>
+  <div class="linhas">
+    <div class="lin step"><h3 class="mute">A literatura diz</h3><p>{{PREENCHER: autor, ano}}</p></div>
+    <div class="lin step"><h3 class="acc">Nosso resultado</h3><p>{{PREENCHER: comparação}}</p></div>
+  </div>
+  <p class="mute step">Limitações: {{PREENCHER}}</p>
+<aside class="notes">Aqui comparo o resultado com o que os autores encontraram e assumo as limitações do estudo com honestidade. A banca costuma perguntar sobre isto, então vale ensaiar.</aside>
+</section>
+
+<section class="slide fim" data-nome="Conclusão">
+  <div class="eyebrow">Conclusão</div>
+  <h2 class="step">{{PREENCHER: resposta direta à pergunta do slide 2}}</h2>
+  <ul style="list-style:none;display:flex;flex-direction:column;gap:16px">
+    <li class="step"><span class="acc">→</span> {{PREENCHER: contribuição}}</li>
+    <li class="step"><span class="acc">→</span> {{PREENCHER: trabalho futuro}}</li>
+  </ul>
+<aside class="notes">A conclusão responde à pergunta do segundo slide, sem trazer assunto novo. Depois, a contribuição do trabalho e o que pode ser feito a seguir.</aside>
+</section>
+
+<section class="slide fim" data-nome="Obrigado">
+  <h1 class="step">Obrigado.</h1>
+  <p class="lead mute step">Estou à disposição da banca para as perguntas.</p>
+  <div class="fonte step">Referências: {{PREENCHER: lista na norma da instituição}}</div>
+<aside class="notes">Agradeço à banca, ao orientador e à instituição, e abro para perguntas. As referências completas ficam neste slide ou no trabalho escrito.</aside>
+</section>
+
+</div></div>
+
+<div id="hud"><span id="cur">1</span>/<span id="tot">1</span><button id="pv" title="Voltar">‹</button><button id="nx" title="Avançar">›</button></div>
+<div id="notes"></div>
+<div id="grid"></div>
+
+<script>
+(function(){
+  var canvas=document.getElementById('canvas');
+  var slides=[].slice.call(document.querySelectorAll('.slide'));
+  var cur=0, shown=[]; // shown[i] = passos já revelados no slide i
+  var still=/[?&]still/.test(location.search);
+  if(still) document.body.classList.add('still');
+
+  // escala o canvas 1600x900 para a janela
+  function fit(){
+    var s=Math.min(innerWidth/1600,innerHeight/900);
+    canvas.style.transform='translate('+(-800*s)+'px,'+(-450*s)+'px) scale('+s+')';
+  }
+  addEventListener('resize',fit); fit();
+
+  // passos de cada slide, em ordem (data-step manda; senão ordem do HTML)
+  var stepsOf=slides.map(function(sl){
+    var st=[].slice.call(sl.querySelectorAll('.step'));
+    st.forEach(function(e,i){ if(!e.dataset.step) e.dataset.step=i+1; });
+    return st.sort(function(a,b){return a.dataset.step-b.dataset.step});
+  });
+  slides.forEach(function(_,i){shown[i]=0});
+
+  // barra de progresso e visão geral
+  var bar=document.createElement('div'); bar.id='bar';
+  var grid=document.getElementById('grid');
+  slides.forEach(function(sl,i){
+    bar.appendChild(document.createElement('i'));
+    var b=document.createElement('button'); b.textContent=(i+1)+'. '+(sl.dataset.nome||'Slide');
+    b.onclick=function(){go(i);document.body.classList.remove('show-grid')};
+    grid.appendChild(b);
+  });
+  canvas.appendChild(bar);
+  document.getElementById('tot').textContent=slides.length;
+
+  function paint(){
+    slides.forEach(function(sl,i){
+      sl.classList.toggle('on',i===cur);
+      stepsOf[i].forEach(function(e,k){ e.classList.toggle('is-shown', i<cur || (i===cur && k<shown[i])) });
+    });
+    [].forEach.call(bar.children,function(el,i){el.classList.toggle('done',i<=cur)});
+    document.getElementById('cur').textContent=cur+1;
+    var n=slides[cur].querySelector('.notes');
+    document.getElementById('notes').textContent=n?n.textContent.trim():'(sem notas)';
+    if(!still) history.replaceState(null,'','#'+(cur+1));
+  }
+  function go(i){ cur=Math.max(0,Math.min(slides.length-1,i)); if(still) shown[cur]=stepsOf[cur].length; paint(); }
+  function next(){
+    if(!still && shown[cur]<stepsOf[cur].length){shown[cur]++;paint();return}
+    if(cur<slides.length-1){cur++; if(still) shown[cur]=stepsOf[cur].length; paint()}
+  }
+  function prev(){
+    if(!still && shown[cur]>0){shown[cur]--;paint();return}
+    if(cur>0){cur--; shown[cur]=stepsOf[cur].length; paint()}
+  }
+  document.getElementById('nx').onclick=next;
+  document.getElementById('pv').onclick=prev;
+  addEventListener('keydown',function(e){
+    var k=e.key;
+    if(k==='ArrowRight'||k==='PageDown'||k===' '||k==='Enter'){e.preventDefault();next()}
+    else if(k==='ArrowLeft'||k==='PageUp'||k==='Backspace'){e.preventDefault();prev()}
+    else if(k==='Home')go(0);
+    else if(k==='End')go(slides.length-1);
+    else if(k==='f'||k==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
+    else if(k==='n'||k==='N')document.body.classList.toggle('show-notes');
+    else if(k==='o'||k==='O')document.body.classList.toggle('show-grid');
+    else if(k==='Escape')document.body.classList.remove('show-grid');
+  });
+  var x0=null;
+  addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:true});
+  addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50)(d<0?next:prev)();x0=null});
+
+  var h=parseInt((location.hash||'').slice(1),10);
+  if(h>0){cur=Math.min(h,slides.length)-1; if(still)shown[cur]=stepsOf[cur].length;}
+  if(still) slides.forEach(function(_,i){shown[i]=stepsOf[i].length});
+  paint();
+  // para o verificador: expõe contagem
+  window.__deck={total:slides.length,go:go,next:next,prev:prev};
+})();
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+// =====================================================================
+// MOTOR 3D DO DECK (Three.js) · parte genérica, igual em todo deck.
+// Uso: o construtor do deck concatena  motor-3d.js + cenas-do-deck.js
+// num único <script type="module"> (depois do importmap). Ver references/cenas-3d.md.
+//
+// No slide:   <div class="tres" data-cena="nome" style="width:700px;height:600px"></div>
+// Nas cenas:  cena('nome', c => { ...monta c.scene, c.cam, c.update = t => {...} });
+// No fim:     iniciar3d();
+// =====================================================================
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const STILL = /[?&]still/.test(location.search);           // ?still = quadro fixo, para conferir e imprimir
+window.__deck3d = { pronto: false };                        // o verificador espera isto virar true
+const cssv = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+// cores vêm dos tokens do deck: trocar a identidade troca o 3D junto
+const COR = {
+  acc: new THREE.Color(cssv('--acc') || '#2f5bff'),
+  acc2: new THREE.Color(cssv('--acc2') || '#00b3a4'),
+  ok: new THREE.Color(cssv('--ok') || '#0f9d58'),
+  ink: new THREE.Color(cssv('--ink') || '#14161a'),
+  alerta: new THREE.Color('#ff5c33'),
+};
+
+// ---------- materiais prontos (use, clone ou crie os seus) ----------
+const MAT = {
+  // "matéria" neutra fosca: osso, argila, gesso, papel, produto
+  base: new THREE.MeshPhysicalMaterial({ color: 0xeee3cf, roughness: .62, clearcoat: .12, clearcoatRoughness: .6, sheen: .5, sheenRoughness: .8, sheenColor: new THREE.Color(0xfff1dc) }),
+  destaque: new THREE.MeshPhysicalMaterial({ color: COR.acc.clone().lerp(new THREE.Color(0xffffff), .3), roughness: .5, clearcoat: .3, emissive: COR.acc.clone().multiplyScalar(.12) }),
+  destaque2: new THREE.MeshPhysicalMaterial({ color: COR.acc2, roughness: .22, clearcoat: .9, transparent: true, opacity: .92, emissive: COR.acc2.clone().multiplyScalar(.18) }),
+  quente: new THREE.MeshPhysicalMaterial({ color: 0xff7a45, roughness: .35, clearcoat: .5, emissive: 0x3a1206 }),
+  vidro: new THREE.MeshPhysicalMaterial({ color: 0xaebfff, roughness: .1, transparent: true, opacity: .11, depthWrite: false, side: THREE.DoubleSide }),
+  malha: new THREE.MeshBasicMaterial({ color: COR.acc, wireframe: true, transparent: true, opacity: .09, depthWrite: false }),
+  metal: new THREE.MeshPhysicalMaterial({ color: 0xd9dde6, metalness: 1, roughness: .25 }),
+};
+
+// ---------- geometria ----------
+const SPH = new THREE.SphereGeometry(1, 36, 24);
+function mesh(geo, mat) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m; }
+// cilindro de bordas arredondadas (discos, moedas, botões, pratos, corpos)
+function cilindroRedondo(R, H, rho = .18, seg = 56) {
+  const p = [new THREE.Vector2(0, -H / 2)];
+  for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI / 2; p.push(new THREE.Vector2(R - rho + rho * Math.cos(a), -H / 2 + rho + rho * Math.sin(a))); }
+  for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; p.push(new THREE.Vector2(R - rho + rho * Math.cos(a), H / 2 - rho + rho * Math.sin(a))); }
+  p.push(new THREE.Vector2(0, H / 2));
+  return new THREE.LatheGeometry(p, seg);
+}
+// esfera escalada (volumes orgânicos)
+function bolha(g, pos, esc, mat) { const m = mesh(SPH, mat); m.position.set(...pos); m.scale.set(...(Array.isArray(esc) ? esc : [esc, esc, esc])); g.add(m); return m; }
+// tubo por pontos (galhos, cabos, processos, setas curvas, fluxos)
+function tubo(g, pts, r, mat, pontas = true) {
+  const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+  const m = mesh(new THREE.TubeGeometry(c, 64, r, 20, false), mat); g.add(m);
+  if (pontas) { bolha(g, pts[0], r, mat); bolha(g, pts[pts.length - 1], r, mat); }
+  return m;
+}
+function anel(g, pos, R, r, mat) { const m = mesh(new THREE.TorusGeometry(R, r, 14, 40), mat); m.position.set(...pos); m.rotation.x = Math.PI / 2; g.add(m); return m; }
+// caixa arredondada (cartões, telas, blocos de diagrama, produtos)
+function caixa(w, h, d, r = .12) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: r * .6, bevelSize: r * .6, bevelSegments: 4, curveSegments: 8 });
+  g.translate(0, 0, -d / 2); return g;
+}
+// linha tracejada por pontos (prumo, trajetória, curva, eixo)
+function tracejado(pts, cor = COR.acc, dash = .25, gap = .18) {
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => p.isVector3 ? p : new THREE.Vector3(...p))), new THREE.LineDashedMaterial({ color: cor, dashSize: dash, gapSize: gap }));
+  l.computeLineDistances(); return l;
+}
+// seta curva (rotação, ciclo, fluxo): arco no plano XZ, com ponta
+function setaCurva(raio, arco, inicio = 0, cor = COR.acc) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: .55 });
+  const t = new THREE.Mesh(new THREE.TorusGeometry(raio, .045, 8, 120, arco), mat); t.rotation.x = Math.PI / 2; t.rotation.z = inicio; g.add(t);
+  const a = inicio + arco, p = new THREE.Mesh(new THREE.ConeGeometry(.17, .46, 20), mat);
+  p.position.set(raio * Math.cos(a), 0, raio * Math.sin(a));
+  p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(a), 0, Math.cos(a))); g.add(p);
+  return g;
+}
+function ancora(pai, pos) { const a = new THREE.Object3D(); a.position.set(...pos); pai.add(a); return a; }
+const suave = x => x * x * (3 - 2 * x);
+const vai_e_volta = (t, vel = .7) => suave(Math.min(1, Math.max(0, .5 - .62 * Math.cos(t * vel)))); // 0→1→0 com pausas
+
+// ---------- a cena ----------
+const CENAS = {}, ativas = [];
+function cena(nome, montar) { CENAS[nome] = montar; }
+class Cena {
+  constructor(el) {
+    this.el = el; this.slide = el.closest('.slide');
+    const r = this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.outputColorSpace = THREE.SRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    el.appendChild(r.domElement);
+    this.scene = new THREE.Scene();
+    this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture;
+    this.cam = new THREE.PerspectiveCamera(28, 1, .1, 300);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4a78, .55));
+    const key = this.luz = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(9, 16, 12); key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 }); key.shadow.bias = -.0004;
+    this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0xb8c6ff, 1.1); rim.position.set(-12, 7, -12); this.scene.add(rim);
+    this.chao = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: .09 }));
+    this.chao.rotation.x = -Math.PI / 2; this.chao.receiveShadow = true; this.scene.add(this.chao);
+    this.rotulos = []; this.arrasto = 0; this.w = 0; this.h = 0; this.sw = 0;
+    let x0 = null;                                         // arrastar gira (some ao this.arrasto)
+    el.addEventListener('pointerdown', e => { x0 = e.clientX; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e => { if (x0 !== null) { this.arrasto += (e.clientX - x0) * .01; x0 = e.clientX; } });
+    el.addEventListener('pointerup', () => x0 = null);
+    ativas.push(this);
+  }
+  // rótulo HTML preso a um ponto 3D (dx, dy em px para afastar do objeto)
+  rotulo(obj, html, cls = '', dx = 0, dy = 0) { const d = document.createElement('div'); d.className = 'lbl3d ' + cls; d.innerHTML = html; this.el.appendChild(d); this.rotulos.push({ obj, d, dx, dy }); return d; }
+  // centraliza um objeto na origem e põe o chão embaixo dele
+  centralizar(obj, dy = 0) { const b = new THREE.Box3().setFromObject(obj); obj.position.sub(b.getCenter(new THREE.Vector3())); obj.position.y += dy; this.scene.updateMatrixWorld(true); this.chao.position.y = new THREE.Box3().setFromObject(obj).min.y - .05; }
+  quadro(t) {
+    const w = this.el.clientWidth, h = this.el.clientHeight, sw = this.el.getBoundingClientRect().width;
+    if (w !== this.w || h !== this.h || sw !== this.sw) {
+      this.w = w; this.h = h; this.sw = sw;
+      this.r.setPixelRatio(Math.min(2.5, Math.max(1, sw / w * devicePixelRatio))); this.r.setSize(w, h, false);
+      this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    }
+    this.update && this.update(t);
+    this.r.render(this.scene, this.cam);
+    const v = new THREE.Vector3();
+    for (const { obj, d, dx, dy } of this.rotulos) {
+      obj.getWorldPosition(v).project(this.cam);
+      d.style.left = ((v.x * .5 + .5) * w + dx) + 'px'; d.style.top = ((-v.y * .5 + .5) * h + dy) + 'px';
+    }
+  }
+}
+// só renderiza a cena do slide visível (economiza GPU com muitas cenas)
+function iniciar3d() {
+  document.querySelectorAll('[data-cena]').forEach(el => {
+    const f = CENAS[el.dataset.cena];
+    if (!f) { console.error('cena 3D não registrada: ' + el.dataset.cena); return; }
+    f(new Cena(el));
+  });
+  const t0 = performance.now(); let n = 0;
+  (function loop() {
+    const t = (performance.now() - t0) / 1000;
+    for (const c of ativas) if (c.slide.classList.contains('on')) c.quadro(t);
+    if (++n === 3) window.__deck3d.pronto = true;
+    requestAnimationFrame(loop);
+  })();
+}
+// ===================== fim do motor; cenas do deck abaixo =====================
+
+// Cenas 3D do exemplo: TCC sobre coluna cervical. Usa o motor-3d.js (concatenado antes).
+// Modelos procedurais e estilizados: ilustram a anatomia, não substituem atlas médico.
+
+// vértebra típica (C2 a C7). Eixos: y para cima, z para a frente (anterior), x lateral.
+function vertebra(level, mat, o = {}) {
+  const g = new THREE.Group();
+  const H = level === 2 ? .8 : .62;
+  const body = mesh(cilindroRedondo(1, H, .22), mat); body.scale.set(1.28, 1, .9); g.add(body);
+  for (const s of [-1, 1]) {
+    bolha(g, [s * 1.12, H / 2 - .02, -.05], [.2, .17, .42], mat);                       // processo unciforme
+    tubo(g, [[s * .78, 0, -.55], [s * 1.1, .02, -1.05], [s * 1.05, 0, -1.75], [s * .62, -.04, -2.25], [0, -.08, -2.45]], .19, mat, false); // pedículo + lâmina
+    const pil = bolha(g, [s * 1.28, 0, -1.3], [.4, .6, .46], mat); pil.rotation.x = .55;   // pilar articular
+    tubo(g, [[s * 1.15, 0, -.72], [s * 1.62, -.03, -.58], [s * 2.02, -.12, -.6]], .15, mat, false); // processo transverso
+    anel(g, [s * 1.55, -.02, -.62], .22, .075, mat);                                      // forame transverso
+    bolha(g, [s * 2.04, -.14, -.4], [.14, .12, .13], mat); bolha(g, [s * 2.04, -.14, -.82], [.14, .12, .13], mat); // tubérculos
+  }
+  const L = level === 7 ? 2.3 : level === 2 ? 1.75 : 1.35;
+  tubo(g, [[0, -.08, -2.4], [0, -.32, -2.4 - L * .5], [0, -.58, -2.4 - L]], level === 2 ? .27 : .18, mat, false);
+  if (level < 7) { bolha(g, [.2, -.6, -2.42 - L], [.17, .14, .2], mat); bolha(g, [-.2, -.6, -2.42 - L], [.17, .14, .2], mat); } // bífido
+  else bolha(g, [0, -.6, -2.45 - L], [.24, .2, .26], mat);                                                                 // proeminente
+  if (level === 2) {
+    const dens = mesh(new THREE.CapsuleGeometry(.34, .8, 10, 28), o.densMat || mat);
+    dens.position.set(0, H / 2 + .62, .05); g.add(dens); g.userData.dens = dens;
+  }
+  g.userData.H = H; return g;
+}
+// atlas (C1): anel sem corpo
+function atlas(mat, o = {}) {
+  const g = new THREE.Group();
+  tubo(g, [[-1.05, 0, -.35], [-.75, 0, .38], [0, 0, .8], [.75, 0, .38], [1.05, 0, -.35]], .19, mat, false); // arco anterior
+  bolha(g, [0, 0, .93], [.25, .25, .18], mat);                                                               // tubérculo anterior
+  tubo(g, [[1.15, 0, -1.25], [.95, .02, -2.05], [.45, .05, -2.55], [0, .05, -2.66], [-.45, .05, -2.55], [-.95, .02, -2.05], [-1.15, 0, -1.25]], .16, mat, false);
+  bolha(g, [0, .03, -2.82], [.2, .24, .2], mat);
+  for (const s of [-1, 1]) {
+    bolha(g, [s * 1.2, 0, -.78], [.56, .5, .78], mat);                                   // massa lateral
+    tubo(g, [[s * 1.6, 0, -.78], [s * 2.2, -.05, -.82]], .15, mat, false);
+    anel(g, [s * 1.9, 0, -.8], .2, .07, mat);
+    bolha(g, [s * 2.25, -.05, -.82], [.2, .17, .2], mat);
+  }
+  if (o.lig) { g.userData.lig = tubo(g, [[-.8, 0, -.62], [0, 0, -.42], [.8, 0, -.62]], .11, MAT.quente); }
+  g.userData.H = .5; return g;
+}
+
+// coluna em cadeia, de C7 (base) até C1: dobrar um nó move tudo acima dele
+const BASE = [.22, -.085, -.085, -.085, -.085, -.085, -.085];
+function spine(o = {}) {
+  const levels = [7, 6, 5, 4, 3, 2, 1], root = new THREE.Group(), nodes = [];
+  let parent = root, prevH = 0;
+  levels.forEach((lv, i) => {
+    const node = new THREE.Group();
+    const mat = o.hi && lv <= 2 ? MAT.destaque : MAT.base;
+    const v = lv === 1 ? atlas(mat, { lig: o.lig }) : vertebra(lv, mat, { densMat: o.hi ? MAT.destaque : null });
+    const H = v.userData.H;
+    if (i > 0) node.position.y = prevH / 2 + (lv === 1 ? .22 : .3) + H / 2;
+    node.rotation.x = BASE[i]; node.userData.base = BASE[i];
+    node.add(v);
+    if (lv >= 2) { const d = mesh(cilindroRedondo(.96, .26, .1), MAT.destaque2); d.scale.set(1.24, 1, .86); d.position.y = -(H / 2 + .15); d.rotation.x = -(BASE[i]) / 2; node.add(d); }
+    parent.add(node); parent = node; prevH = H; nodes.push(node); node.userData.v = v;
+  });
+  return { root, nodes };
+}
+
+// ---------- capa ----------
+function hero(c) {
+  const { root } = spine({ hi: true, lig: true });
+  const pivot = new THREE.Group(); pivot.add(root); c.scene.add(pivot); c.centralizar(root);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.48, 96), new THREE.MeshBasicMaterial({ color: COR.acc, transparent: true, opacity: .35 }));
+  halo.rotation.x = -Math.PI / 2; halo.position.y = c.chao.position.y + .02; c.scene.add(halo);
+  c.cam.position.set(0, .8, 21); c.cam.lookAt(0, .3, 0); pivot.rotation.x = .08;
+  c.update = t => { pivot.rotation.y = (STILL ? .9 : t * .32) + c.arrasto; pivot.position.y = STILL ? 0 : Math.sin(t * .9) * .12; };
+}
+// ---------- coluna lateral ----------
+function coluna(c) {
+  const { root, nodes } = spine({ hi: true });
+  const pivot = new THREE.Group(); pivot.add(root); c.scene.add(pivot); c.centralizar(root, -.3);
+  const pts = nodes.map(n => root.worldToLocal(n.localToWorld(new THREE.Vector3(0, 0, 1.25))));
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(80)), new THREE.LineDashedMaterial({ color: COR.acc, dashSize: .25, gapSize: .18 }));
+  line.computeLineDistances(); root.add(line);
+  ['C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1'].forEach((t, i) => c.rotulo(ancora(nodes[i], [0, 0, 2.1]), t, i >= 5 ? 'acc' : ''));
+  c.cam.position.set(21, 2.4, 6); c.cam.lookAt(0, 0, 0);
+  c.update = t => { pivot.rotation.y = (STILL ? .12 : Math.sin(t * .45) * .38) + c.arrasto; };
+}
+// ---------- atlas e áxis ----------
+function atlasCena(c) {
+  const g = new THREE.Group(); c.scene.add(g);
+  const ax = vertebra(2, MAT.base, { densMat: MAT.destaque }); g.add(ax);
+  const c3 = vertebra(3, MAT.base); c3.position.y = -(.4 + .3 + .31); g.add(c3);
+  const disc = mesh(cilindroRedondo(.96, .26, .1), MAT.destaque2); disc.scale.set(1.24, 1, .86); disc.position.y = -.55; g.add(disc);
+  const piv = new THREE.Group(); piv.position.set(0, .4 + .22 + .25, .05); g.add(piv);
+  const at = atlas(MAT.base, { lig: true }); at.position.z = -.05; piv.add(at);
+  const seta = setaCurva(2.9, Math.PI * 1.1, Math.PI * .95); seta.position.y = piv.position.y; g.add(seta);
+  c.centralizar(g, .2);
+  c.rotulo(ancora(at, [-1.2, .5, -.78]), 'atlas · C1', '', -120, -30);
+  c.rotulo(ancora(ax.userData.dens, [0, .7, 0]), 'dente do áxis', 'acc', 0, -78);
+  c.rotulo(ancora(at, [.6, .1, -.55]), 'ligamento transverso', 'warn', 210, -40);
+  c.rotulo(ancora(ax, [0, -.3, .9]), 'áxis · C2', 'mute', 150, 30);
+  c.cam.position.set(5.2, 6.4, 8.2); c.cam.lookAt(0, .1, -.6);
+  c.update = t => { piv.rotation.y = (STILL ? .45 : Math.sin(t * .9) * .62) + c.arrasto; };
+}
+// ---------- postura ----------
+function postura(c) {
+  const ui = { fill: document.querySelector('#medidor i'), estado: document.querySelector('#estado') };
+  const { root, nodes } = spine({});
+  const pivot = new THREE.Group(); pivot.add(root); c.scene.add(pivot);
+  const head = new THREE.Group(); head.position.set(0, 3.7, 1.3); nodes[6].add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(4, 48, 36), MAT.vidro); skull.scale.set(.86, 1, 1.08); head.add(skull);
+  const sw = new THREE.Mesh(new THREE.IcosahedronGeometry(4.02, 3), MAT.malha); sw.scale.copy(skull.scale); head.add(sw);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(.55, 1.3, 24), MAT.vidro); nose.rotation.x = Math.PI / 2; nose.position.set(0, -.4, 4.55); head.add(nose);
+  const ear = bolha(head, [3.45, -.2, -.2], .32, MAT.destaque);
+  const occ = ancora(head, [0, -2.4, -2.7]);
+  const sh = new THREE.Mesh(new THREE.CapsuleGeometry(1.7, 11, 12, 32), MAT.vidro); sh.rotation.z = Math.PI / 2; sh.position.set(0, -1.4, -.6); root.add(sh);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(3.6, 3, 12, 32), MAT.vidro.clone()); torso.material.opacity = .16; torso.scale.set(1.9, 1, .9); torso.position.set(0, -6.2, -.6); root.add(torso);
+  const shoulder = bolha(root, [7.3, -1.4, -.6], .36, MAT.destaque);
+  const c7tip = ancora(nodes[0], [0, -.62, -4.75]);
+  const plumbG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(7.3, -4.5, -.6), new THREE.Vector3(7.3, 17, -.6)]);
+  const plumb = new THREE.Line(plumbG, new THREE.LineDashedMaterial({ color: 0x8a90a0, dashSize: .35, gapSize: .25 })); plumb.computeLineDistances(); root.add(plumb);
+  const mus = new THREE.MeshPhysicalMaterial({ color: COR.acc2.clone(), roughness: .35, clearcoat: .5, transparent: true, opacity: .88, emissive: COR.acc2.clone().multiplyScalar(.2) });
+  const bands = [-1, 1].map(s => { const m = mesh(new THREE.BufferGeometry(), mus); m.userData.s = s; root.add(m); return m; });
+  root.position.y = -2.5; root.scale.setScalar(.82);
+  c.scene.updateMatrixWorld(true); c.chao.position.y = -12;
+  c.rotulo(ear, 'orelha', 'acc');
+  c.rotulo(shoulder, 'ombro', 'acc');
+  const tag = c.rotulo(ancora(root, [7.3, 17.6, -.6]), 'prumo', 'mute');
+  c.cam.position.set(46, 4.5, 2); c.cam.lookAt(0, 2.6, 0);
+  const BEND = [.17, .14, .11, .08, .02, -.11, -.22];
+  const ease = x => x * x * (3 - 2 * x);
+  const A = new THREE.Vector3(), B = new THREE.Vector3();
+  c.update = t => {
+    let f = STILL ? 1 : ease(Math.min(1, Math.max(0, .5 - .62 * Math.cos(t * .7))));
+    nodes.forEach((n, i) => n.rotation.x = n.userData.base + f * BEND[i]);
+    head.rotation.x = -f * .12;
+    pivot.rotation.y = c.arrasto;
+    c.scene.updateMatrixWorld(true);
+    root.worldToLocal(occ.getWorldPosition(A)); root.worldToLocal(c7tip.getWorldPosition(B));
+    for (const b of bands) {
+      const s = b.userData.s * .75, mid = A.clone().lerp(B, .5).add(new THREE.Vector3(0, 0, -1.1 - f * .5));
+      const cur = new THREE.CatmullRomCurve3([A.clone().add(new THREE.Vector3(s, 0, 0)), mid.add(new THREE.Vector3(s, 0, 0)), B.clone().add(new THREE.Vector3(s, 0, 0))]);
+      b.geometry.dispose(); b.geometry = new THREE.TubeGeometry(cur, 40, .34 - f * .06, 14, false);
+    }
+    mus.color.copy(COR.acc2).lerp(COR.alerta, f); mus.emissive.copy(mus.color).multiplyScalar(.2 + f * .25);
+    if (ui) { ui.fill.style.width = (8 + f * 92) + '%'; ui.fill.style.background = '#' + mus.color.getHexString(); ui.estado.textContent = f > .5 ? 'Anteriorizada' : 'Alinhada'; ui.estado.style.color = f > .5 ? '#ff5c33' : 'var(--ok)'; }
+  };
+}
+
+
+cena('hero', hero);
+cena('coluna', coluna);
+cena('atlas', atlasCena);
+cena('postura', postura);
+iniciar3d();
+
+</script>
+</body>
+</html>

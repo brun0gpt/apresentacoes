@@ -1,0 +1,8 @@
+# Arquivo da instalação local (sistemas e agentes de quem usa): não vai para o repositório
+local/
+node_modules/
+*.log
+.DS_Store
+# PNGs de conferência são gerados pelo verificador; só os do exemplo ficam
+prev/
+!exemplos/*/prev/

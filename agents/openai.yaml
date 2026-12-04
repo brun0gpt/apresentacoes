@@ -1,0 +1,4 @@
+interface:
+  display_name: "Apresentações"
+  short_description: "Slides em HTML para curso, aula, TCC, pitch e mais, com roteiro, notas de fala e verificação visual"
+  default_prompt: "Use $apresentacoes para criar uma apresentação em HTML sobre o tema que vou descrever, com roteiro, notas do apresentador e verificação visual."
