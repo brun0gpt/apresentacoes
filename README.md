@@ -1,4 +1,4 @@
-# apresentacoes
+﻿# apresentacoes
 
 Uma skill para agentes de IA (Claude Code, Codex e outros que leem `SKILL.md`) que cria **apresentações em HTML** para qualquer assunto: curso, aula, palestra, TCC, pitch, proposta, relatório e treinamento. As ilustrações são **cenas 3D animadas em Three.js**, feitas em código.
 
@@ -20,7 +20,7 @@ Uma skill para agentes de IA (Claude Code, Codex e outros que leem `SKILL.md`) q
 Copie a pasta para o diretório de skills do seu agente. No Claude Code:
 
 ```bash
-git clone https://github.com/<seu-usuario>/apresentacoes.git ~/.claude/skills/apresentacoes
+git clone https://github.com/brun0gpt/apresentacoes.git ~/.claude/skills/apresentacoes
 ```
 
 Depois peça, por exemplo: *"monta a apresentação da minha aula sobre X, 30 minutos, para iniciantes"*.
